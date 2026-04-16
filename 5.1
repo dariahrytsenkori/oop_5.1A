@@ -1,0 +1,243 @@
+//Money.h
+#pragma once
+#include <iostream>
+#include <string>
+#include <exception>
+#include <stdexcept>
+
+using namespace std;
+
+// Поняття та призначення винятку: Власний клас для помилок кількості купюр
+class MyException : public exception {
+    string message;
+public:
+    MyException(const string& m) : message(m) {}
+    // Перевизначення методу what() для опису помилки
+    const char* what() const noexcept override { return message.c_str(); }
+};
+
+// Стандартні винятки: Нащадок від std::invalid_argument для перевірки номіналу
+class InvalidNominalException : public invalid_argument {
+public:
+    InvalidNominalException() : invalid_argument("Error: Invalid banknote nominal!") {}
+};
+
+class Money {
+    int first;  // Поле first - номінал купюри
+    int second; // Поле second - кількість купюр
+public:
+    // Винятки в конструкторах
+    // Специфікація винятків (throw) у заголовку
+    Money() throw();
+    Money(int f, int s) throw(InvalidNominalException, MyException);
+    Money(const Money& m) throw();
+
+    // Методи доступу (контролюють коректність)
+    void setFirst(int f) throw(InvalidNominalException);
+    void setSecond(int s) throw(MyException);
+    int getFirst() const { return first; }
+    int getSecond() const { return second; }
+
+    bool Init(int f, int s) throw(exception);
+    void Read() throw(exception);
+    void Display() const;
+    long summa() const { return (long)first * second; }
+
+    // Перевантаження операцій
+    Money& operator=(const Money& m);
+    operator string() const;
+
+    // Унарні операції (Методи класу за умовою)
+    // Префіксні операції модифікують поле first
+    Money& operator++() throw();
+    Money& operator--() throw();
+
+    // Постфіксні операції модифікують поле second
+    Money operator++(int) throw();
+    Money operator--(int) throw();
+
+    // Дружні функції (для введення/виведення)
+    friend ostream& operator<<(ostream& out, const Money& m);
+    friend istream& operator>>(istream& in, Money& m);
+};
+
+// Зовнішня функція за умовою
+Money makeMoney(int f, int s) throw(runtime_error);
+//Money.cpp
+#include "Money.h"
+#include <sstream>
+
+using namespace std;
+
+Money::Money() : first(1), second(0) {}
+
+// Реалізація конструктора з генеруванням винятків
+Money::Money(int f, int s) throw(InvalidNominalException, MyException) {
+    setFirst(f); // Може кинути InvalidNominalException
+    setSecond(s); // Може кинути MyException
+}
+
+Money::Money(const Money& m) throw() : first(m.first), second(m.second) {}
+
+// Контроль значення аргументів
+void Money::setFirst(int f) throw(InvalidNominalException) {
+    int valid[] = { 1, 2, 5, 10, 20, 50, 100, 200, 500 };
+    bool is_valid = false;
+    for (int v : valid) {
+        if (f == v) { is_valid = true; break; }
+    }
+    if (!is_valid)
+        // Генерування винятку
+        throw InvalidNominalException();
+    first = f;
+}
+
+void Money::setSecond(int s) throw(MyException) {
+    if (s < 0)
+        throw MyException("Error: Count of bills cannot be negative!");
+    second = s;
+}
+
+bool Money::Init(int f, int s) throw(exception) {
+    setFirst(f);
+    setSecond(s);
+    return true;
+}
+
+void Money::Read() throw(exception) {
+    int f, s;
+    cout << "Enter nominal: "; cin >> f;
+    cout << "Enter count: "; cin >> s;
+    Init(f, s);
+}
+
+void Money::Display() const {
+    cout << "Nominal: " << first << ", Count: " << second << ", Sum: " << summa() << endl;
+}
+
+Money& Money::operator=(const Money& m) {
+    first = m.first;
+    second = m.second;
+    return *this;
+}
+
+Money::operator string() const {
+    stringstream ss;
+    ss << first << " UAH x " << second;
+    return ss.str();
+}
+
+// Префіксні операції (first)
+Money& Money::operator++() throw() { ++first; return *this; }
+Money& Money::operator--() throw() { --first; return *this; }
+
+// Постфіксні операції (second)
+Money Money::operator++(int) throw() {
+    Money t(*this);
+    second++;
+    return t;
+}
+Money Money::operator--(int) throw() {
+    Money t(*this);
+    second--;
+    return t;
+}
+
+ostream& operator<<(ostream& out, const Money& m) {
+    out << (string)m;
+    return out;
+}
+
+istream& operator>>(istream& in, Money& m) {
+    int f, s;
+    in >> f >> s;
+    m.setFirst(f);
+    m.setSecond(s);
+    return in;
+}
+
+Money makeMoney(int f, int s) throw(runtime_error) {
+    try {
+        return Money(f, s);
+    }
+    catch (...) {
+        // Повторне генерування винятку
+        throw runtime_error("makeMoney failed to create object");
+    }
+}
+//main.cpp
+#include <iostream>
+#include "Money.h"
+
+using namespace std;
+
+// Підміна функцій стандартного завершення
+void my_unexpected() {
+    cerr << "Unexpected exception occurred! (bad_exception demo)" << endl;
+    throw bad_exception();
+}
+
+// Визначення розміру зі структурою без вирівнювання
+#pragma pack(push, 1)
+struct MoneyPacked {
+    int f;
+    int s;
+};
+#pragma pack(pop)
+
+int main() {
+    // Встановлення власного обробника для непередбачених винятків
+    set_unexpected(my_unexpected);
+
+    // Вивід розміру класу (Завдання)
+    cout << "Size of Money (default): " << sizeof(Money) << " bytes" << endl;
+    cout << "Size of Money (packed): " << sizeof(MoneyPacked) << " bytes" << endl;
+
+    // Механізм опрацювання винятків
+
+    // Контрольований блок (try)
+    try {
+        cout << "\nTEST 1: Standard Exception (by value)" << endl;
+        Money m1(3, 10); // Помилка номіналу
+    }
+    // Блок опрацювання (catch)
+    catch (invalid_argument e) {
+        cout << "Caught: " << e.what() << endl;
+    }
+
+    try {
+        cout << "\nTEST 2: Derived Exception (by reference)" << endl;
+        Money m2;
+        m2.setFirst(1000); // Помилка
+    }
+    catch (const InvalidNominalException& e) {
+        cout << "Caught: " << e.what() << endl;
+    }
+
+    try {
+        cout << "\nTEST 3: Custom Exception (by pointer)" << endl;
+        // Генеруємо виняток динамічно для демонстрації передачі за вказівником
+        throw new MyException("Custom error: Something went wrong!");
+    }
+    catch (MyException* e) {
+        cout << "Caught by pointer: " << e->what() << endl;
+        delete e; // Важливо видалити об'єкт у купі
+    }
+
+    try {
+        cout << "\nTEST 4: Demonstration of operations" << endl;
+        Money m3 = makeMoney(100, 5);
+        cout << "Initial: " << m3 << endl;
+
+        ++m3;   // Змінить номінал (first)
+        m3++;   // Змінить кількість (second)
+
+        cout << "After increments: " << m3 << endl;
+        cout << "Total sum: " << m3.summa() << endl;
+    }
+    catch (const exception& e) {
+        cerr << "Error in main: " << e.what() << endl;
+    }
+
+    return 0;
+}
